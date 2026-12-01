@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Avaliação de Cabinado</title><meta name="theme-color" content="#06369a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Cabinado"><link rel="apple-touch-icon" href="icon-180.png">
+<title>Avaliação de Cabinado</title><meta name="theme-color" content="#06369a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Cabinado"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" type="image/png" href="icon-180.png">
 <script src="lib/chart.umd.js"></script>
 <script src="lib/jspdf.umd.min.js"></script>
 <script src="lib/xlsx.full.min.js"></script>
@@ -24,9 +24,9 @@ button.dng{color:var(--bad)}button.sm{padding:4px 8px;font-size:13px}
 label.f{display:block;font-size:13px;color:var(--mut);margin-bottom:3px}
 input[type=text],input[type=date],input[type=password],select,textarea{width:100%;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px}
 .q{padding:10px 0;border-top:1px solid var(--bd)}.q:first-of-type{border-top:0}
-.sc{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.sc{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin-top:6px;max-width:560px}
 .sc label{cursor:pointer}.sc input{display:none}
-.sc span{display:inline-block;min-width:42px;text-align:center;padding:6px 0;border:1px solid var(--bd);border-radius:8px;background:var(--bg)}
+.sc span{display:block;min-width:0;text-align:center;padding:6px 0;border:1px solid var(--bd);border-radius:8px;background:var(--bg)}
 .sc input:checked+span{background:var(--pri);color:var(--prit);border-color:var(--pri)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sp{flex:1}
 .kpi{text-align:center}.kpi b{display:block;font-size:28px;font-style:italic;font-weight:800;color:var(--pri)}.kpi small{color:var(--mut)}
@@ -67,8 +67,11 @@ function tab(k){TABS.forEach(([i])=>{$('#p-'+i).classList.toggle('hide',i!==k)})
 $('#nav').innerHTML=TABS.map(([k,l])=>`<button onclick="tab('${k}')">${l}</button>`).join('');
 const opts=a=>a.map(x=>`<option>${esc(x)}</option>`).join('');
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
-const ESC=2;/* notas 1-5; médias exibidas de 0 a 10 */
-const ev_avg=e=>avg(e.resp.map(r=>r.v))*ESC;
+const NMAX=10;/* notas novas de 1 a 10; avaliações antigas (sem m) eram de 1 a 5 */
+const rmax=r=>+(r&&r.m)||5;
+const nv=r=>(+r.v||0)*10/rmax(r);/* nota convertida para 0-10 */
+const ev_avg=e=>avg(e.resp.map(nv));
+const qavg=(L,q)=>+avg(L.flatMap(e=>e.resp.filter(r=>r.q===q).map(nv))).toFixed(2);
 const fd=d=>d?d.split('-').reverse().join('/'):'';
 
 /* ---------- Supabase: login, dados e fila offline ---------- */
@@ -117,17 +120,17 @@ $('#p-new').innerHTML=`<div class="card"><div class="grid">
 <div><label class="f">Matrícula do avaliado</label><input type="text" id="f-mat"></div>
 <div><label class="f">Finalidade do cabinado</label><select id="f-fin"><option value="">Selecione</option>${opts(cfg.finalidades)}</select></div>
 <div><label class="f">Tempo de empresa</label><select id="f-tmp"><option value="">Selecione</option>${opts(cfg.tempos)}</select></div><div><label class="f">${esc(LO())}${cfg.obras.length?'':' (cadastre em Editar formulário)'}</label><select id="f-obra"><option value="">Selecione</option>${opts(cfg.obras)}</select></div></div></div>
-<div class="card">${cfg.perguntas.map((q,i)=>`<div class="q"><div>${i+1}. ${esc(q)}</div><div class="sc">${[1,2,3,4,5].map(n=>`<label><input type="radio" name="q${i}" value="${n}"><span>${n}</span></label>`).join('')}</div></div>`).join('')}</div>
+<div class="card">${cfg.perguntas.map((q,i)=>`<div class="q"><div>${i+1}. ${esc(q)}</div><div class="sc">${Array.from({length:NMAX},(_,k)=>k+1).map(n=>`<label><input type="radio" name="q${i}" value="${n}"><span>${n}</span></label>`).join('')}</div></div>`).join('')}</div>
 <div class="card"><div class="grid"><div><label class="f">Avaliação geral do avaliador</label><select id="f-ger"><option value="">Selecione</option><option>Liberado para atividade</option><option>Não liberado para atividade</option></select></div></div>
 <label class="f" style="margin-top:10px">Justifique</label><textarea id="f-jus" rows="3"></textarea></div>
 <div class="row"><button class="pri" onclick="prev()">Ver prévia</button><button class="pri" onclick="prev(1)">PDF</button><button onclick="rForm()">Limpar</button></div>`;
 $('#f-data').value=new Date().toISOString().slice(0,10)}
 function collect(){const g=i=>$('#'+i).value.trim();
-const resp=cfg.perguntas.map((q,i)=>{const r=document.querySelector(`input[name=q${i}]:checked`);return{q,v:r?+r.value:0}});
+const resp=cfg.perguntas.map((q,i)=>{const r=document.querySelector(`input[name=q${i}]:checked`);return{q,v:r?+r.value:0,m:NMAX}});
 return{id:Date.now(),data:g('f-data'),instrutor:g('f-ins'),nome:g('f-nome'),mat:g('f-mat'),fin:g('f-fin'),tempo:g('f-tmp'),obra:g('f-obra'),resp,geral:g('f-ger'),just:g('f-jus')}}
 function sheet(e){return`<div class="pv"><p><b>${esc(e.nome||'—')}</b> · Matrícula ${esc(e.mat||'—')}</p>
 <p class="mut">${fd(e.data)} · Instrutor: ${esc(e.instrutor||'—')} · ${esc(e.fin||'—')} · ${esc(e.tempo||'—')} · ${esc(LO())}: ${esc(e.obra||'—')}</p>
-${e.resp.map((r,i)=>`<div class="it"><span>${i+1}. ${esc(r.q)}</span><b>${r.v||'—'}</b></div>`).join('')}
+${e.resp.map((r,i)=>`<div class="it"><span>${i+1}. ${esc(r.q)}</span><b>${r.v?r.v+' / '+rmax(r):'—'}</b></div>`).join('')}
 <p style="margin-top:10px">Média: <b>${ev_avg(e).toFixed(2)}</b> / 10 · Resultado: <span class="tag ${e.geral.startsWith('Não')?'bad':'ok'}">${esc(e.geral||'—')}</span></p>
 <p>Justificativa: ${esc(e.just||'—')}</p></div>`}
 function modal(h){$('#mb').innerHTML=h;$('#modal').classList.add('on')}
@@ -137,7 +140,7 @@ const NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNative
 function imprimir(){try{window.print()}catch(x){toast('Impressão indisponível aqui. Use o botão Baixar PDF.')}}
 function backup(){dl('backup_cabinado_'+new Date().toISOString().slice(0,10)+'.json',new Blob([JSON.stringify({v:1,cfg,evals})],{type:'application/json'}))}
 function restaurar(inp){const f=inp.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);const it=(d.evals||[]).filter(e=>e&&e.resp&&typeof e.id==='number');if(!it.length){toast('Nada para importar (só backups antigos do aparelho)');return}if(!confirm('Enviar '+it.length+' avaliação(ões) do backup para a nuvem?'))return;it.forEach(e=>{if(!queue.some(q=>q.lid===e.id))queue.push({...e,lid:e.id})});sv('cab_q',queue);mix();flush();rHist()}catch(x){toast('Arquivo de backup inválido')}inp.value=''};rd.readAsText(f)}
-function paper(e){const lg=document.querySelector('.hd img').src;return `<div class="paper"><div class="ph"><img src="${lg}" alt=""></div><div class="pb"><div class="pt">Avaliação de Cabinado</div><p>Data: ${fd(e.data)} &nbsp;&nbsp; Instrutor: ${esc(e.instrutor)}</p><p>Avaliado: ${esc(e.nome)} &nbsp;&nbsp; Matrícula: ${esc(e.mat)}</p><p>Finalidade: ${esc(e.fin)} &nbsp;&nbsp; Tempo de empresa: ${esc(e.tempo)}</p><p>${esc(LO())}: ${esc(e.obra||'—')}</p>${e.resp.map((r,i)=>`<div class="pq">${i+1}. ${esc(r.q)}<b>Nota: ${r.v}</b></div>`).join('')}<p class="pm">Média: ${ev_avg(e).toFixed(2)} / 10</p><p class="pm">Resultado: ${esc(e.geral)}</p><p>Justificativa: ${esc(e.just||'—')}</p></div></div>`}
+function paper(e){const lg=document.querySelector('.hd img').src;return `<div class="paper"><div class="ph"><img src="${lg}" alt=""></div><div class="pb"><div class="pt">Avaliação de Cabinado</div><p>Data: ${fd(e.data)} &nbsp;&nbsp; Instrutor: ${esc(e.instrutor)}</p><p>Avaliado: ${esc(e.nome)} &nbsp;&nbsp; Matrícula: ${esc(e.mat)}</p><p>Finalidade: ${esc(e.fin)} &nbsp;&nbsp; Tempo de empresa: ${esc(e.tempo)}</p><p>${esc(LO())}: ${esc(e.obra||'—')}</p>${e.resp.map((r,i)=>`<div class="pq">${i+1}. ${esc(r.q)}<b>Nota: ${r.v} / ${rmax(r)}</b></div>`).join('')}<p class="pm">Média: ${ev_avg(e).toFixed(2)} / 10</p><p class="pm">Resultado: ${esc(e.geral)}</p><p>Justificativa: ${esc(e.just||'—')}</p></div></div>`}
 let draft=null;
 function prev(m){const e=collect();
 const miss=[];if(!e.data)miss.push('data');if(!e.instrutor)miss.push('instrutor');if(!e.nome)miss.push('nome');if(!e.mat)miss.push('matrícula');if(!e.fin)miss.push('finalidade');if(!e.tempo)miss.push('tempo de empresa');if(!e.obra)miss.push(LO().toLowerCase());if(e.resp.some(r=>!r.v))miss.push('todas as notas');if(!e.geral)miss.push('avaliação geral');
@@ -188,44 +191,50 @@ const ln=(t,sz=10,b=false,c=[0,0,0])=>{d.setTextColor(c[0],c[1],c[2]);d.setFont(
 ln('Avaliação de Cabinado',16,true);y+=3;
 ln(`Data: ${fd(e.data)}    Instrutor: ${e.instrutor}`);ln(`Avaliado: ${e.nome}    Matrícula: ${e.mat}`);
 ln(`Finalidade: ${e.fin}    Tempo de empresa: ${e.tempo}`);ln(`${LO()}: ${e.obra||'-'}`);y+=4;
-e.resp.forEach((r,i)=>{ln(`${i+1}. ${r.q}`);ln(`Nota: ${r.v}`,10,true,r.v<=2?[185,28,28]:r.v==3?[180,83,9]:[21,128,61]);y+=1.5});
+e.resp.forEach((r,i)=>{ln(`${i+1}. ${r.q}`);{const n=nv(r);ln(`Nota: ${r.v} / ${rmax(r)}`,10,true,n<=4?[185,28,28]:n<=6?[180,83,9]:[21,128,61])};y+=1.5});
 y+=3;ln(`Média: ${ev_avg(e).toFixed(2)} / 10`,11,true);ln(`Resultado: ${G}`,11,true,G.startsWith('Não')?[185,28,28]:[21,128,61]);y+=2;ln('Justificativa: '+(e.just||'—'));y+=18;if(y>262){d.addPage();y=40}d.setDrawColor(0,0,0);d.line(15,y,90,y);d.line(115,y,190,y);d.setTextColor(0,0,0);d.setFontSize(9);d.text('Instrutor: '+(e.instrutor||''),15,y+5);d.text('Avaliado: '+(e.nome||''),115,y+5);const np=d.getNumberOfPages();for(let p=1;p<=np;p++){d.setPage(p);d.setFontSize(8);d.setTextColor(120,120,120);d.text('Avaliação de Cabinado - Fagundes - gerado em '+new Date().toLocaleDateString('pt-BR')+' - página '+p+'/'+np,15,292)}
 dl(`avaliacao_${(e.nome||'cabinado').replace(/\W+/g,'_')}_${String(e.data||'').slice(0,10)}.pdf`,d.output('blob'))}catch(x){console.error(x);errMsg('Erro ao gerar PDF',x)}}
 function errMsg(t,x){const m=t+': '+((x&&x.message)||x);const o=$('#toast');toast(m);clearTimeout(toast.t);toast.t=setTimeout(()=>o.style.display='none',9000)}
 function rows(){const qs=[...new Set(evals.flatMap(e=>e.resp.map(r=>r.q)))];
 const h=['Data','Instrutor','Avaliado','Matrícula','Finalidade','Tempo de empresa',LO(),...qs,'Média','Resultado','Justificativa'];
-return{qs,h,a:[h,...evals.map(e=>[fd(e.data),e.instrutor,e.nome,e.mat,e.fin,e.tempo,e.obra||'',...qs.map(q=>e.resp.find(r=>r.q===q)?.v??''),+ev_avg(e).toFixed(2),e.geral,e.just])]}}
+return{qs,h,a:[h,...evals.map(e=>[fd(e.data),e.instrutor,e.nome,e.mat,e.fin,e.tempo,e.obra||'',...qs.map(q=>{const r=e.resp.find(r=>r.q===q);return r?+nv(r).toFixed(1):''}),+ev_avg(e).toFixed(2),e.geral,e.just])]}}
 function prevXlsx(){if(!evals.length){toast('Sem avaliações para exportar');return}
 const{a}=rows();modal(`<h2>Prévia do Excel</h2><p class="mut">${evals.length} linha(s) · ${a[0].length} coluna(s). Primeiras colunas:</p><div class="tw"><table>${a.slice(0,6).map((r,i)=>`<tr>${r.slice(0,6).concat(r.slice(-3)).map(c=>i?`<td>${esc(c)}</td>`:`<th>${esc(String(c).slice(0,28))}</th>`).join('')}</tr>`).join('')}</table></div><div class="row" style="margin-top:12px"><button class="pri" onclick="xlsx()">Baixar Excel</button><button onclick="closeM()">Fechar</button></div>`)}
 function xlsx(){try{const{qs,a}=rows();const wb=XLSX.utils.book_new();
 XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(a),'Avaliações');
-const rs=[['Pergunta','Média'],...qs.map(q=>[q,+(avg(evals.flatMap(e=>e.resp.filter(r=>r.q===q).map(r=>r.v)))*ESC).toFixed(2)])];
+const rs=[['Pergunta','Média'],...qs.map(q=>[q,qavg(evals,q)])];
 XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rs),'Resumo');
 const o=XLSX.write(wb,{type:'array',bookType:'xlsx'});
 dl('resultados_cabinado.xlsx',new Blob([o],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))}catch(x){console.error(x);errMsg('Erro ao gerar Excel',x)}}
 
 /* ---------- Gráficos ---------- */
 let charts=[];
+let chObra='';
+const obraK=e=>String(e.obra||'').trim()||'Sem '+LO().toLowerCase();
 function rChart(){charts.forEach(c=>c.destroy());charts=[];
 if(!evals.length){$('#p-chart').innerHTML='<div class="card mut">Nenhuma avaliação registrada ainda.</div>';return}
-const lib=evals.filter(e=>!e.geral.startsWith('Não')).length;
-$('#p-chart').innerHTML=`<div class="grid" style="margin-bottom:12px">
-<div class="card kpi"><b>${evals.length}</b><small>Avaliações</small></div>
-<div class="card kpi"><b>${avg(evals.map(ev_avg)).toFixed(2)}</b><small>Média geral</small></div>
-<div class="card kpi"><b>${Math.round(lib/evals.length*100)}%</b><small>Liberados</small></div></div>
+const obras=[...new Set(evals.map(obraK))].sort((x,y)=>x.localeCompare(y,'pt-BR'));if(chObra&&!obras.includes(chObra))chObra='';
+const E=chObra?evals.filter(e=>obraK(e)===chObra):evals;
+const lib=E.filter(e=>!String(e.geral||'').startsWith('Não')).length;
+$('#p-chart').innerHTML=`<div class="card"><div class="row"><label class="f" style="margin:0">${esc(LO())}:</label><select id="ch-obra" style="width:auto;min-width:220px" onchange="chObra=this.value;rChart()"><option value="">Todas</option>${obras.map(o=>`<option ${o===chObra?'selected':''}>${esc(o)}</option>`).join('')}</select><span class="sp"></span>${chObra?`<b style="color:var(--pri)">${esc(chObra)}</b>`:`<span class="mut">Todas as ${esc(LO().toLowerCase())}s</span>`}</div></div>
+<div class="grid" style="margin-bottom:12px">
+<div class="card kpi"><b>${E.length}</b><small>Avaliações</small></div>
+<div class="card kpi"><b>${avg(E.map(ev_avg)).toFixed(2)}</b><small>Média geral (0 a 10)</small></div>
+<div class="card kpi"><b>${Math.round(lib/E.length*100)}%</b><small>Liberados</small></div></div>
 <div class="cg"><div class="card"><h2>Média por pergunta</h2><div class="ch"><canvas id="c1"></canvas></div></div>
 <div class="card"><h2>Liberados × Não liberados</h2><div class="ch"><canvas id="c2"></canvas></div></div>
 <div class="card"><h2>Média por instrutor</h2><div class="ch"><canvas id="c3"></canvas></div></div>
-<div class="card"><h2>Média por finalidade</h2><div class="ch"><canvas id="c4"></canvas></div></div><div class="card"><h2>Média por ${esc(LO().toLowerCase())}</h2><div class="ch"><canvas id="c5"></canvas></div></div></div>`;
+<div class="card"><h2>Média por finalidade</h2><div class="ch"><canvas id="c4"></canvas></div></div>${chObra?'':`<div class="card"><h2>Média por ${esc(LO().toLowerCase())}</h2><div class="ch"><canvas id="c5"></canvas></div></div>`}</div>`;
 const cs=getComputedStyle(document.documentElement),pri=cs.getPropertyValue('--pri').trim(),tx=cs.getPropertyValue('--mut').trim(),bd=cs.getPropertyValue('--bd').trim();
 Chart.defaults.color=tx;
-const grp=k=>{const m={};evals.forEach(e=>(m[e[k]||'Sem informação']??=[]).push(ev_avg(e)));return Object.entries(m).map(([a,b])=>[a,+avg(b).toFixed(2)])};
+const grp=f=>{const m={};E.forEach(e=>(m[f(e)]??=[]).push(ev_avg(e)));return Object.entries(m).map(([a,b])=>[a,+avg(b).toFixed(2)])};
 const bar=(id,labels,data,h)=>charts.push(new Chart($(id),{type:'bar',data:{labels,datasets:[{data,backgroundColor:pri}]},options:{indexAxis:h?'y':'x',maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{[h?'x':'y']:{min:0,max:10,grid:{color:bd}},[h?'y':'x']:{grid:{display:false}}}}}));
-const qs=[...new Set(evals.flatMap(e=>e.resp.map(r=>r.q)))];
-bar('#c1',qs.map((q,i)=>`P${i+1}`),qs.map(q=>+(avg(evals.flatMap(e=>e.resp.filter(r=>r.q===q).map(r=>r.v)))*ESC).toFixed(2)));
-charts.push(new Chart($('#c2'),{type:'doughnut',data:{labels:['Liberados','Não liberados'],datasets:[{data:[lib,evals.length-lib],backgroundColor:[cs.getPropertyValue('--ok').trim(),cs.getPropertyValue('--bad').trim()],borderWidth:0}]},options:{maintainAspectRatio:false}}));
-const i=grp('instrutor');bar('#c3',i.map(x=>x[0]),i.map(x=>x[1]));
-const f=grp('fin');bar('#c4',f.map(x=>x[0]),f.map(x=>x[1]),true);const o=grp('obra');bar('#c5',o.map(x=>x[0]),o.map(x=>x[1]),true)}
+const qs=[...new Set(E.flatMap(e=>e.resp.map(r=>r.q)))];
+bar('#c1',qs.map((q,i)=>`P${i+1}`),qs.map(q=>qavg(E,q)));
+charts.push(new Chart($('#c2'),{type:'doughnut',data:{labels:['Liberados','Não liberados'],datasets:[{data:[lib,E.length-lib],backgroundColor:[cs.getPropertyValue('--ok').trim(),cs.getPropertyValue('--bad').trim()],borderWidth:0}]},options:{maintainAspectRatio:false}}));
+const i=grp(e=>e.instrutor||'Sem informação');bar('#c3',i.map(x=>x[0]),i.map(x=>x[1]));
+const f=grp(e=>e.fin||'Sem informação');bar('#c4',f.map(x=>x[0]),f.map(x=>x[1]),true);
+if(!chObra){const o=grp(obraK);bar('#c5',o.map(x=>x[0]),o.map(x=>x[1]),true)}}
 
 /* ---------- Editar formulário ---------- */
 function rEdit(){
