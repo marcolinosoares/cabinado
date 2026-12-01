@@ -253,5 +253,8 @@ try{await api('/rest/v1/config?on_conflict=chave',{m:'POST',h:{Prefer:'resolutio
 catch(x){toast('Não foi possível salvar (precisa ser gestor e ter conexão)')}rEdit()}
 function resetCfg(){if(!confirm('Restaurar perguntas e listas originais? As obras cadastradas são mantidas.'))return;const ob=cfg.obras,no=cfg.nomeObra;cfg=JSON.parse(JSON.stringify(DEF));cfg.obras=ob;cfg.nomeObra=no;saveCfg()}
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeM()});
+/* versão web: guarda o app no aparelho para abrir sem internet */
+if(!NATIVE&&'serviceWorker' in navigator&&location.protocol!=='file:'){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+setInterval(()=>{if(navigator.onLine!==false)flush()},60000);
 iniciar();
 </script></body></html>
