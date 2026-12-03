@@ -267,11 +267,12 @@ try{await api('/rest/v1/config?on_conflict=chave',{m:'POST',h:{Prefer:'resolutio
 catch(x){toast('Não foi possível salvar (precisa ser gestor e ter conexão)')}if(!quieto)rEdit()}
 function resetCfg(){if(!confirm('Restaurar perguntas e listas originais? As obras e os instrutores por obra são mantidos.'))return;const ob=cfg.obras,no=cfg.nomeObra,io=cfg.insObra;cfg=JSON.parse(JSON.stringify(DEF));cfg.obras=ob;cfg.nomeObra=no;cfg.insObra=io;saveCfg()}
 /* ---------- Logins das obras (somente administrador) ---------- */
+const FN_OBRAS='gerenciar-obras';/* endereço da Edge Function que gerencia os logins (código: supabase/gerenciar-obras/index.ts) */
 let logins=[],lgObras=[],lgTxt='';
 async function fnObras(b){const t=await token();if(!t)throw new Error('faça login novamente');
-let r;try{r=await fetch(SB+'/functions/v1/gerenciar-obras',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(b)})}catch(e){throw new Error('sem conexão com a internet')}
+let r;try{r=await fetch(SB+'/functions/v1/'+FN_OBRAS,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(b)})}catch(e){throw new Error('sem conexão com a internet')}
 let j={};try{j=await r.json()}catch(e){}
-if(!r.ok)throw new Error(j.erro||j.message||(r.status===404?'a função gerenciar-obras ainda não foi publicada no Supabase':'erro '+r.status));return j}
+if(!r.ok)throw new Error(j.erro||j.message||(r.status===404?'a função de logins (gerenciar-obras) não foi encontrada no Supabase':'erro '+r.status));return j}
 const slugU=o=>{let u=String(o).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'');if(u.length<3||/^\d/.test(u))u='obra'+u;return u.slice(0,40)};
 const dtH=d=>d?new Date(d).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'nunca entrou';
 async function rLogins(){const c=$('#lg-card');if(!c)return;const tt=`<h2>Logins das ${esc(LO().toLowerCase())}s</h2>`;
@@ -280,7 +281,7 @@ catch(x){c.innerHTML=tt+`<p class="mut">Não foi possível carregar os logins: $
 const obras=lgObras=[...new Set(cfg.obras.map(o=>String(o).trim()).filter(Boolean).concat(logins.map(l=>l.obra)))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
 const linhas=obras.map((o,oi)=>{const ls=logins.filter(l=>l.obra===o);
 return `<tr><td><b>${esc(o)}</b></td><td>${ls.length?ls.map(l=>`<div style="margin:2px 0">${esc(l.usuario)} <span class="tag ${l.ativo?'ok':'bad'}">${l.ativo?'ativo':'bloqueado'}</span><br><small class="mut">Último acesso: ${dtH(l.ultimo_acesso)}</small></div>`).join(''):'<span class="mut">sem login</span>'}</td>
-<td style="white-space:nowrap">${ls.map(l=>`<div style="margin:2px 0"><button class="sm" onclick="lgSenha('${l.id}')">Trocar senha</button> <button class="sm ${l.ativo?'dng':''}" onclick="lgAtivo('${l.id}',${!l.ativo})">${l.ativo?'Bloquear':'Liberar'}</button></div>`).join('')}${ls.length?'':`<button class="sm pri" onclick="lgNovo(${oi})">Criar login</button>`}</td></tr>`}).join('');
+<td style="white-space:nowrap">${ls.map(l=>`<div style="margin:2px 0"><button class="sm" onclick="lgSenha('${l.id}')">Trocar senha</button> <button class="sm" onclick="lgAtivo('${l.id}',${!l.ativo})">${l.ativo?'Bloquear':'Liberar'}</button> <button class="sm dng" onclick="lgExcluir('${l.id}')">Excluir</button></div>`).join('')}${ls.length?'':`<button class="sm pri" onclick="lgNovo(${oi})">Criar login</button> <button class="sm dng" onclick="obraRm(${oi})">Excluir</button>`}</td></tr>`}).join('');
 c.innerHTML=tt+`<p class="mut">Cada ${esc(LO().toLowerCase())} entra com o próprio login e só vê, cria e exclui avaliações dela. Você (administrador) vê tudo.</p>
 ${obras.length?`<div class="tw"><table><tr><th>${esc(LO())}</th><th>Login</th><th></th></tr>${linhas}</table></div>`:`<p class="mut">Nenhuma ${esc(LO().toLowerCase())} cadastrada ainda.</p>`}
 <div class="row" style="margin-top:10px"><button class="pri" onclick="lgNovo(-1)">+ Nova ${esc(LO().toLowerCase())} com login</button><button class="sm" onclick="rLogins()">Atualizar</button></div>`}
@@ -307,6 +308,15 @@ async function lgSenhaOk(id){const sn=$('#lg-s').value;if(sn.length<6){toast('A 
 try{await fnObras({acao:'senha',id,senha:sn});const l=logins.find(x=>x.id===id);lgTxt=`Avaliação de Cabinado – ${LO()} ${l.obra}\nUsuário: ${l.usuario}\nSenha: ${sn}`;
 modal(`<h2>Senha trocada</h2><div class="pv"><p>Usuário: <b>${esc(l.usuario)}</b></p><p>Nova senha: <b>${esc(sn)}</b></p></div><div class="row"><button class="pri" onclick="copiaTx()">Copiar</button><button onclick="closeM()">Fechar</button></div>`)}
 catch(x){toast('Não foi possível trocar: '+x.message)}}
+/* tira a obra da lista do formulário e dos instrutores por obra (avaliações ficam guardadas) */
+async function tiraObra(o){cfg.obras=cfg.obras.filter(x=>String(x).trim()!==o);fixIns();delete cfg.insObra[o];await saveCfg(true)}
+async function obraRm(oi){const o=lgObras[oi];if(!o)return;
+if(!confirm('Excluir a '+LO().toLowerCase()+' "'+o+'" da lista?\n\nAs avaliações já feitas nela continuam guardadas e você continua vendo no Histórico.'))return;
+await tiraObra(o);toast(LO()+' excluída');rEdit()}
+async function lgExcluir(id){const l=logins.find(x=>x.id===id);if(!l)return;
+if(!confirm('Excluir o login "'+l.usuario+'" e a '+LO().toLowerCase()+' "'+l.obra+'" da lista?\n\nQuem usa esse login não consegue mais entrar. As avaliações já feitas continuam guardadas e você continua vendo no Histórico.'))return;
+try{await fnObras({acao:'excluir',id});if(!logins.some(x=>x.id!==id&&x.obra===l.obra))await tiraObra(l.obra);toast('Login excluído');rEdit()}
+catch(x){toast('Não foi possível excluir: '+x.message)}}
 async function lgAtivo(id,at){const l=logins.find(x=>x.id===id);if(!at&&!confirm('Bloquear o login "'+(l&&l.usuario)+'"? Quem estiver usando não consegue mais entrar nem enviar avaliações. Dá para liberar depois.'))return;
 try{await fnObras({acao:'ativo',id,ativo:at});toast(at?'Login liberado':'Login bloqueado');rLogins()}catch(x){toast('Não foi possível: '+x.message)}}
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeM()});
