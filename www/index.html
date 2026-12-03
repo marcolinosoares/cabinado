@@ -51,17 +51,22 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const DEF={obras:[],instrutores:['Ângelo','Jussara','Lázaro','Welerson','Pablo','Bolivar','Euler','Klausweyner'],
+const DEF={obras:[],insObra:{},instrutores:['Ângelo','Jussara','Lázaro','Welerson','Pablo','Bolivar','Euler','Klausweyner'],
 finalidades:['Rotina','Avaliação de Trainee','Tratativa de Desvios de Telemetria'],
 tempos:['Até 1 ano','Entre 1 e 3 anos','Acima de 3 anos'],
 perguntas:['O motorista assume uma postura defensiva durante a condução/operação?','O motorista realizou corretamente o checklist do caminhão?','O motorista iniciou o deslocamento corretamente do caminhão, utilizando 1ª marcha, sinal sonoro e faróis acesos?','O motorista desloca respeitando a distância de segurança de 30m em períodos secos e 60m em períodos chuvosos?','Como o motorista reagiu em situações de parada em rampa?','O motorista operou na faixa adequada de rotação para melhor desempenho do caminhão?','O motorista operou na faixa correta para melhor eficiência dos freios auxiliares/retarder?','O motorista acionou corretamente o freio estacionário?','Em pista úmida ou escorregadia, o motorista fez o uso correto dos freios?','O motorista avaliou as condições de piso, distância lateral e distância de 5m da crista para o basculamento?','O motorista fez o uso do bloqueio do diferencial de maneira correta?','O motorista respeitou a distância de 5m na fila indiana e 10m de pré manobra em posição "V"?','O motorista faz uso correto dos freios de serviço?','O motorista realizou os apontamentos corretamente?','Motorista respeitou as sinalizações das vias de acesso?']};
 let cfg,evals;
 function ld(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
 function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('Não foi possível salvar no navegador')}}
-cfg=ld('cab_cfg',null)||JSON.parse(JSON.stringify(DEF));evals=[];if(!Array.isArray(cfg.obras))cfg.obras=[];
+cfg=ld('cab_cfg',null)||JSON.parse(JSON.stringify(DEF));evals=[];if(!Array.isArray(cfg.obras))cfg.obras=[];fixIns();
+function fixIns(){if(!cfg.insObra||typeof cfg.insObra!=='object'||Array.isArray(cfg.insObra))cfg.insObra={}}
+/* instrutores da obra; se a obra ainda não tem lista própria, usa a lista geral */
+function insDe(o){const l=o&&cfg.insObra[o];return Array.isArray(l)&&l.filter(Boolean).length?l.filter(Boolean):cfg.instrutores}
+function rIns(){const o=minhaObra||($('#f-obra')||{}).value||'',s=$('#f-ins');if(!s)return;const v=s.value;s.innerHTML='<option value="">Selecione</option>'+opts(insDe(o));if(insDe(o).includes(v))s.value=v}
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',2500)}
 const TABS=[['new','Nova avaliação'],['hist','Histórico'],['chart','Gráficos'],['edit','Editar formulário']];
-function tab(k){TABS.forEach(([i])=>{$('#p-'+i).classList.toggle('hide',i!==k)});
+function navAdm(){const b=[...$('#nav').children][3];if(b)b.style.display=papel==='gestor'?'':'none'}
+function tab(k){if(k==='edit'&&papel!=='gestor')k='new';TABS.forEach(([i])=>{$('#p-'+i).classList.toggle('hide',i!==k)});
 [...$('#nav').children].forEach((b,i)=>b.classList.toggle('on',TABS[i][0]===k));
 ({new:rForm,hist:rHist,chart:rChart,edit:rEdit})[k]()}
 $('#nav').innerHTML=TABS.map(([k,l])=>`<button onclick="tab('${k}')">${l}</button>`).join('');
@@ -76,7 +81,7 @@ const fd=d=>d?d.split('-').reverse().join('/'):'';
 
 /* ---------- Supabase: login, dados e fila offline ---------- */
 const SB='https://vtqctttdzoaubcooojxm.supabase.co',KEY='sb_publishable_UF4az5iyRk4Sy5JL4zWh_Q_HHRdcZwI',DOM='@cabinado.app';
-let sess=ld('cab_sess',null),papel=ld('cab_papel','instrutor'),queue=ld('cab_q',[]),dbev=ld('cab_evals',[]),fl=false;
+let sess=ld('cab_sess',null),papel=ld('cab_papel','instrutor'),minhaObra=ld('cab_obra',''),queue=ld('cab_q',[]),dbev=ld('cab_evals',[]),fl=false;
 const fromDb=r=>({id:r.id,data:r.data,instrutor:r.instrutor,nome:r.nome,mat:r.matricula,fin:r.finalidade,tempo:r.tempo,obra:r.obra,resp:r.resp,geral:r.geral,just:r.justificativa||''});
 const toDb=e=>({local_id:e.lid,data:e.data,instrutor:e.instrutor,nome:e.nome,matricula:e.mat,finalidade:e.fin,tempo:e.tempo,obra:e.obra||'Não informada',resp:e.resp,geral:e.geral,justificativa:e.just,media:+ev_avg(e).toFixed(2)});
 function mix(){evals=queue.map(e=>({...e,id:'p'+e.lid,pend:1})).concat(dbev)}
@@ -100,26 +105,27 @@ l.innerHTML=`<div class="card" style="max-width:380px;margin:0 auto"><h2>Entrar<
 async function entrar(){const u=$('#l-u').value.trim().toLowerCase(),p=$('#l-p').value;if(!u||!p){toast('Informe usuário e senha');return}
 try{const r=await fetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({email:u.includes('@')?u:u+DOM,password:p})});
 if(!r.ok){toast('Usuário ou senha incorretos');return}setSess(await r.json());iniciar()}catch(e){toast('Sem conexão. Conecte-se à internet para entrar.')}}
-function sair(){if(queue.length&&!confirm('Há '+queue.length+' avaliação(ões) ainda não enviadas. Sair mesmo assim?'))return;sess=null;sv('cab_sess',null);location.reload()}
+function sair(){if(queue.length&&!confirm('Há '+queue.length+' avaliação(ões) ainda não enviadas. Sair mesmo assim?'))return;sess=null;sv('cab_sess',null);sv('cab_papel','instrutor');sv('cab_obra','');sv('cab_evals',[]);location.reload()}
 async function iniciar(){if(!sess){mostrarLogin();return}
 $('#p-login').classList.add('hide');$('#nav').classList.remove('hide');$('#out').classList.remove('hide');$('#who').textContent=(sess.em||'').replace(DOM,'');
 const old=ld('cab_evals',[]).filter(e=>e&&e.resp&&typeof e.id==='number');
 if(old.length&&!ld('cab_mig',0)&&confirm('Encontrei '+old.length+' avaliação(ões) salvas só neste aparelho. Enviar para a nuvem?')){old.forEach(e=>{if(!queue.some(q=>q.lid===e.id))queue.push({...e,lid:e.id})});sv('cab_q',queue)}
 sv('cab_mig',1);
 try{const c=await api('/rest/v1/config?select=chave,valor');const n=JSON.parse(JSON.stringify(DEF));c.forEach(x=>n[x.chave]=x.valor);cfg=n;sv('cab_cfg',cfg);
-const p=await api('/rest/v1/perfis?select=papel&id=eq.'+sess.uid);papel=(p[0]&&p[0].papel)||'instrutor';sv('cab_papel',papel);dbev=await todasAval();sv('cab_evals',dbev)}
+const p=await api('/rest/v1/perfis?select=papel,obra&id=eq.'+sess.uid);papel=(p[0]&&p[0].papel)||'instrutor';minhaObra=papel==='obra'?String((p[0]&&p[0].obra)||'').trim():'';sv('cab_papel',papel);sv('cab_obra',minhaObra);dbev=await todasAval();sv('cab_evals',dbev)}
 catch(e){if(!sess){mostrarLogin();return}cfg=ld('cab_cfg',null)||JSON.parse(JSON.stringify(DEF));toast('Sem conexão: mostrando os dados guardados no aparelho')}
-if(!Array.isArray(cfg.obras))cfg.obras=[];mix();tab('new');flush()}
+if(!Array.isArray(cfg.obras))cfg.obras=[];fixIns();quem();navAdm();mix();tab('new');flush()}
+function quem(){$('#who').textContent=(sess.em||'').replace(DOM,'')+(papel==='gestor'?' · administrador':minhaObra?' · '+LO()+' '+minhaObra:'')}
 
 /* ---------- Nova avaliação ---------- */
 function rForm(){
 $('#p-new').innerHTML=`<div class="card"><div class="grid">
 <div><label class="f">Data da avaliação</label><input type="date" id="f-data"></div>
-<div><label class="f">Instrutor</label><select id="f-ins"><option value="">Selecione</option>${opts(cfg.instrutores)}</select></div>
+<div><label class="f">Instrutor</label><select id="f-ins"><option value="">Selecione</option>${opts(insDe(minhaObra))}</select></div>
 <div><label class="f">Nome do avaliado</label><input type="text" id="f-nome"></div>
 <div><label class="f">Matrícula do avaliado</label><input type="text" id="f-mat"></div>
 <div><label class="f">Finalidade do cabinado</label><select id="f-fin"><option value="">Selecione</option>${opts(cfg.finalidades)}</select></div>
-<div><label class="f">Tempo de empresa</label><select id="f-tmp"><option value="">Selecione</option>${opts(cfg.tempos)}</select></div><div><label class="f">${esc(LO())}${cfg.obras.length?'':' (cadastre em Editar formulário)'}</label><select id="f-obra"><option value="">Selecione</option>${opts(cfg.obras)}</select></div></div></div>
+<div><label class="f">Tempo de empresa</label><select id="f-tmp"><option value="">Selecione</option>${opts(cfg.tempos)}</select></div><div><label class="f">${esc(LO())}${minhaObra||cfg.obras.length?'':' (cadastre em Editar formulário)'}</label>${minhaObra?`<select id="f-obra" disabled><option>${esc(minhaObra)}</option></select>`:`<select id="f-obra" onchange="rIns()"><option value="">Selecione</option>${opts(cfg.obras)}</select>`}</div></div></div>
 <div class="card">${cfg.perguntas.map((q,i)=>`<div class="q"><div>${i+1}. ${esc(q)}</div><div class="sc">${Array.from({length:NMAX},(_,k)=>k+1).map(n=>`<label><input type="radio" name="q${i}" value="${n}"><span>${n}</span></label>`).join('')}</div></div>`).join('')}</div>
 <div class="card"><div class="grid"><div><label class="f">Avaliação geral do avaliador</label><select id="f-ger"><option value="">Selecione</option><option>Liberado para atividade</option><option>Não liberado para atividade</option></select></div></div>
 <label class="f" style="margin-top:10px">Justifique</label><textarea id="f-jus" rows="3"></textarea></div>
@@ -127,7 +133,7 @@ $('#p-new').innerHTML=`<div class="card"><div class="grid">
 $('#f-data').value=new Date().toISOString().slice(0,10)}
 function collect(){const g=i=>$('#'+i).value.trim();
 const resp=cfg.perguntas.map((q,i)=>{const r=document.querySelector(`input[name=q${i}]:checked`);return{q,v:r?+r.value:0,m:NMAX}});
-return{id:Date.now(),data:g('f-data'),instrutor:g('f-ins'),nome:g('f-nome'),mat:g('f-mat'),fin:g('f-fin'),tempo:g('f-tmp'),obra:g('f-obra'),resp,geral:g('f-ger'),just:g('f-jus')}}
+return{id:Date.now(),data:g('f-data'),instrutor:g('f-ins'),nome:g('f-nome'),mat:g('f-mat'),fin:g('f-fin'),tempo:g('f-tmp'),obra:minhaObra||g('f-obra'),resp,geral:g('f-ger'),just:g('f-jus')}}
 function sheet(e){return`<div class="pv"><p><b>${esc(e.nome||'—')}</b> · Matrícula ${esc(e.mat||'—')}</p>
 <p class="mut">${fd(e.data)} · Instrutor: ${esc(e.instrutor||'—')} · ${esc(e.fin||'—')} · ${esc(e.tempo||'—')} · ${esc(LO())}: ${esc(e.obra||'—')}</p>
 ${e.resp.map((r,i)=>`<div class="it"><span>${i+1}. ${esc(r.q)}</span><b>${r.v?r.v+' / '+rmax(r):'—'}</b></div>`).join('')}
@@ -242,16 +248,67 @@ if(papel!=='gestor'){$('#p-edit').innerHTML='<div class="card mut">Somente o ges
 const lst=(k,t)=>`<div class="card"><h2>${t}</h2>${cfg[k].map((v,i)=>`<div class="row" style="margin-bottom:6px"><input type="text" class="sp" value="${esc(v)}" onchange="cfg.${k}[${i}]=this.value">
 ${k==='perguntas'?`<button class="sm" onclick="mv(${i},-1)">↑</button><button class="sm" onclick="mv(${i},1)">↓</button>`:''}<button class="sm dng" onclick="rm('${k}',${i})">✕</button></div>`).join('')}
 <button class="sm" onclick="add('${k}')">+ Adicionar</button></div>`;
-$('#p-edit').innerHTML=`<p class="mut">Edições valem para novas avaliações. As já salvas mantêm o texto original.</p>${lst('instrutores','Instrutores')}<div class="card"><h2>Nome do campo (ex.: Obra, Local, Frente)</h2><input type="text" value="${esc(LO())}" onchange="cfg.nomeObra=this.value.trim()||'Obra'"></div>${lst('obras','Lista: '+esc(LO()))}${lst('finalidades','Finalidades do cabinado')}${lst('tempos','Tempo de empresa')}${lst('perguntas','Perguntas (nota de 1 a 5)')}
-<div class="row"><button class="pri" onclick="saveCfg()">Salvar alterações</button><button class="dng" onclick="resetCfg()">Restaurar padrão</button></div>`}
+const insO=[...new Set(cfg.obras.map(o=>String(o).trim()).filter(Boolean).concat(Object.keys(cfg.insObra)))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+$('#p-edit').innerHTML=`<div class="card" id="lg-card"><h2>Logins das ${esc(LO().toLowerCase())}s</h2><p class="mut">Carregando…</p></div><p class="mut">Edições valem para novas avaliações. As já salvas mantêm o texto original.</p><div class="card"><h2>Instrutores por ${esc(LO().toLowerCase())}</h2><p class="mut">Cada ${esc(LO().toLowerCase())} vê só os instrutores dela no formulário. ${esc(LO())} sem lista própria usa a lista geral.</p>${insO.length?insO.map((o,oi)=>{const l=cfg.insObra[o]||[];return `<details class="grp" ${l.length?'':''}><summary><b>${esc(o)}</b><span class="sp"></span><span class="mut">${l.filter(Boolean).length?l.filter(Boolean).length+' instrutor(es)':'usando a lista geral'}</span></summary><div style="padding:8px 12px">${l.map((v,i)=>`<div class="row" style="margin-bottom:6px"><input type="text" class="sp" value="${esc(v)}" onchange="insSet(${oi},${i},this.value)"><button class="sm dng" onclick="insRm(${oi},${i})">✕</button></div>`).join('')}<div class="row"><button class="sm" onclick="insAdd(${oi})">+ Adicionar instrutor</button>${l.length?'':`<button class="sm" onclick="insCopia(${oi})">Copiar da lista geral</button>`}</div></div></details>`}).join(''):`<p class="mut">Cadastre as ${esc(LO().toLowerCase())}s primeiro.</p>`}</div>${lst('instrutores','Instrutores – lista geral')}<div class="card"><h2>Nome do campo (ex.: Obra, Local, Frente)</h2><input type="text" value="${esc(LO())}" onchange="cfg.nomeObra=this.value.trim()||'Obra'"></div>${lst('obras','Lista: '+esc(LO()))}${lst('finalidades','Finalidades do cabinado')}${lst('tempos','Tempo de empresa')}${lst('perguntas','Perguntas (nota de 1 a 10)')}
+<div class="row"><button class="pri" onclick="saveCfg()">Salvar alterações</button><button class="dng" onclick="resetCfg()">Restaurar padrão</button></div>`;rLogins()}
+let insOk=[];
+function insKey(oi){const o=[...new Set(cfg.obras.map(o=>String(o).trim()).filter(Boolean).concat(Object.keys(cfg.insObra)))].sort((a,b)=>a.localeCompare(b,'pt-BR'))[oi];if(!cfg.insObra[o])cfg.insObra[o]=[];insOk=[o];return o}
+function insAbre(){const o=insOk[0];rEdit();if(o)[...document.querySelectorAll('#p-edit details.grp')].forEach(d=>{if(d.querySelector('summary b').textContent===o)d.open=true})}
+function insSet(oi,i,v){cfg.insObra[insKey(oi)][i]=v}
+function insRm(oi,i){cfg.insObra[insKey(oi)].splice(i,1);insAbre()}
+function insAdd(oi){cfg.insObra[insKey(oi)].push('');insAbre()}
+function insCopia(oi){const o=insKey(oi);cfg.insObra[o]=[...cfg.instrutores];insAbre()}
 function mv(i,d){const a=cfg.perguntas,j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];rEdit()}
 function rm(k,i){cfg[k].splice(i,1);rEdit()}
 function add(k){cfg[k].push('');rEdit()}
-async function saveCfg(){['instrutores','obras','finalidades','tempos','perguntas'].forEach(k=>cfg[k]=cfg[k].map(s=>s.trim()).filter(Boolean));
+async function saveCfg(quieto){['instrutores','obras','finalidades','tempos','perguntas'].forEach(k=>cfg[k]=cfg[k].map(s=>s.trim()).filter(Boolean));fixIns();Object.keys(cfg.insObra).forEach(o=>{cfg.insObra[o]=(cfg.insObra[o]||[]).map(s=>String(s).trim()).filter(Boolean);if(!cfg.insObra[o].length)delete cfg.insObra[o]});
 const ks=['perguntas','instrutores','obras','finalidades','tempos'],at=new Date().toISOString();
-try{await api('/rest/v1/config?on_conflict=chave',{m:'POST',h:{Prefer:'resolution=merge-duplicates,return=minimal'},b:ks.map(k=>({chave:k,valor:cfg[k],atualizado_em:at})).concat([{chave:'nomeObra',valor:cfg.nomeObra||'Obra',atualizado_em:at}])});sv('cab_cfg',cfg);toast('Formulário atualizado para todos')}
-catch(x){toast('Não foi possível salvar (precisa ser gestor e ter conexão)')}rEdit()}
-function resetCfg(){if(!confirm('Restaurar perguntas e listas originais? As obras cadastradas são mantidas.'))return;const ob=cfg.obras,no=cfg.nomeObra;cfg=JSON.parse(JSON.stringify(DEF));cfg.obras=ob;cfg.nomeObra=no;saveCfg()}
+try{await api('/rest/v1/config?on_conflict=chave',{m:'POST',h:{Prefer:'resolution=merge-duplicates,return=minimal'},b:ks.map(k=>({chave:k,valor:cfg[k],atualizado_em:at})).concat([{chave:'nomeObra',valor:cfg.nomeObra||'Obra',atualizado_em:at},{chave:'insObra',valor:cfg.insObra,atualizado_em:at}])});sv('cab_cfg',cfg);if(!quieto)toast('Formulário atualizado para todos')}
+catch(x){toast('Não foi possível salvar (precisa ser gestor e ter conexão)')}if(!quieto)rEdit()}
+function resetCfg(){if(!confirm('Restaurar perguntas e listas originais? As obras e os instrutores por obra são mantidos.'))return;const ob=cfg.obras,no=cfg.nomeObra,io=cfg.insObra;cfg=JSON.parse(JSON.stringify(DEF));cfg.obras=ob;cfg.nomeObra=no;cfg.insObra=io;saveCfg()}
+/* ---------- Logins das obras (somente administrador) ---------- */
+let logins=[],lgObras=[],lgTxt='';
+async function fnObras(b){const t=await token();if(!t)throw new Error('faça login novamente');
+let r;try{r=await fetch(SB+'/functions/v1/gerenciar-obras',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(b)})}catch(e){throw new Error('sem conexão com a internet')}
+let j={};try{j=await r.json()}catch(e){}
+if(!r.ok)throw new Error(j.erro||j.message||(r.status===404?'a função gerenciar-obras ainda não foi publicada no Supabase':'erro '+r.status));return j}
+const slugU=o=>{let u=String(o).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'');if(u.length<3||/^\d/.test(u))u='obra'+u;return u.slice(0,40)};
+const dtH=d=>d?new Date(d).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'nunca entrou';
+async function rLogins(){const c=$('#lg-card');if(!c)return;const tt=`<h2>Logins das ${esc(LO().toLowerCase())}s</h2>`;
+try{logins=(await fnObras({acao:'listar'})).logins||[]}
+catch(x){c.innerHTML=tt+`<p class="mut">Não foi possível carregar os logins: ${esc(x.message)}.</p><button class="sm" onclick="rLogins()">Tentar de novo</button>`;return}
+const obras=lgObras=[...new Set(cfg.obras.map(o=>String(o).trim()).filter(Boolean).concat(logins.map(l=>l.obra)))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+const linhas=obras.map((o,oi)=>{const ls=logins.filter(l=>l.obra===o);
+return `<tr><td><b>${esc(o)}</b></td><td>${ls.length?ls.map(l=>`<div style="margin:2px 0">${esc(l.usuario)} <span class="tag ${l.ativo?'ok':'bad'}">${l.ativo?'ativo':'bloqueado'}</span><br><small class="mut">Último acesso: ${dtH(l.ultimo_acesso)}</small></div>`).join(''):'<span class="mut">sem login</span>'}</td>
+<td style="white-space:nowrap">${ls.map(l=>`<div style="margin:2px 0"><button class="sm" onclick="lgSenha('${l.id}')">Trocar senha</button> <button class="sm ${l.ativo?'dng':''}" onclick="lgAtivo('${l.id}',${!l.ativo})">${l.ativo?'Bloquear':'Liberar'}</button></div>`).join('')}${ls.length?'':`<button class="sm pri" onclick="lgNovo(${oi})">Criar login</button>`}</td></tr>`}).join('');
+c.innerHTML=tt+`<p class="mut">Cada ${esc(LO().toLowerCase())} entra com o próprio login e só vê, cria e exclui avaliações dela. Você (administrador) vê tudo.</p>
+${obras.length?`<div class="tw"><table><tr><th>${esc(LO())}</th><th>Login</th><th></th></tr>${linhas}</table></div>`:`<p class="mut">Nenhuma ${esc(LO().toLowerCase())} cadastrada ainda.</p>`}
+<div class="row" style="margin-top:10px"><button class="pri" onclick="lgNovo(-1)">+ Nova ${esc(LO().toLowerCase())} com login</button><button class="sm" onclick="rLogins()">Atualizar</button></div>`}
+function lgNovo(i){const o=i>=0?lgObras[i]:'';const obras=cfg.obras.filter(Boolean);
+modal(`<h2>${o?'Criar login – '+esc(o):'Nova '+esc(LO().toLowerCase())+' com login'}</h2>
+<label class="f">${esc(LO())}</label><input type="text" id="lg-o" list="lg-ol" value="${esc(o)}" ${o?'readonly':''} placeholder="Nome da ${esc(LO().toLowerCase())}" oninput="if(!$('#lg-u').dataset.mexeu)$('#lg-u').value=this.value?slugU(this.value):''"><datalist id="lg-ol">${opts(obras)}</datalist>
+<label class="f" style="margin-top:10px">Usuário</label><input type="text" id="lg-u" autocapitalize="none" value="${o?slugU(o):''}" oninput="this.dataset.mexeu=1"><small class="mut">Sem espaço e sem acento. Para entrar no app, digita só isso (sem @cabinado.app).</small>
+<label class="f" style="margin-top:10px">Senha (mínimo 6 caracteres)</label><div class="row"><input type="text" id="lg-s" class="sp" autocomplete="off"><button class="sm" onclick="$('#lg-s').value=senhaAleat()">Gerar</button></div>
+<div class="row" style="margin-top:14px"><button class="pri" id="lg-b" onclick="lgCriar()">Criar login</button><button onclick="closeM()">Cancelar</button></div>`);if(!o)$('#lg-o').focus()}
+function senhaAleat(){const c='abcdefghjkmnpqrstuvwxyz23456789';let r='';const a=new Uint32Array(8);crypto.getRandomValues(a);a.forEach(n=>r+=c[n%c.length]);return r}
+async function lgCriar(){const o=$('#lg-o').value.trim(),u=$('#lg-u').value.trim().toLowerCase(),sn=$('#lg-s').value;
+if(!o){toast('Informe a '+LO().toLowerCase());return}if(!u){toast('Informe o usuário');return}if(sn.length<6){toast('A senha precisa ter pelo menos 6 caracteres');return}
+const b=$('#lg-b');b.disabled=true;b.textContent='Criando…';
+try{const r=await fnObras({acao:'criar',obra:o,usuario:u,senha:sn});
+if(!cfg.obras.some(x=>String(x).trim()===o)){cfg.obras.push(o);await saveCfg(true)}
+lgTxt=`Avaliação de Cabinado – ${LO()} ${o}\nUsuário: ${r.usuario}\nSenha: ${sn}`;modal(`<h2>Login criado</h2><p>Passe estes dados para a ${esc(LO().toLowerCase())} <b>${esc(o)}</b>:</p><div class="pv"><p>Usuário: <b>${esc(r.usuario)}</b></p><p>Senha: <b>${esc(sn)}</b></p></div>
+<p class="mut">Guarde a senha agora: depois ela não aparece mais (dá para trocar a qualquer momento).</p><div class="row"><button class="pri" onclick="copiaTx()">Copiar</button><button onclick="closeM()">Fechar</button></div>`);rLogins()}
+catch(x){toast('Não foi possível criar: '+x.message);b.disabled=false;b.textContent='Criar login'}}
+function copiaTx(){const t=lgTxt;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Copiado'),()=>toast('Não foi possível copiar; anote os dados'))}
+function lgSenha(id){const l=logins.find(x=>x.id===id);if(!l)return;
+modal(`<h2>Trocar senha – ${esc(l.obra)}</h2><p class="mut">Usuário: ${esc(l.usuario)}</p><label class="f">Nova senha (mínimo 6 caracteres)</label><div class="row"><input type="text" id="lg-s" class="sp" autocomplete="off"><button class="sm" onclick="$('#lg-s').value=senhaAleat()">Gerar</button></div>
+<div class="row" style="margin-top:14px"><button class="pri" onclick="lgSenhaOk('${id}')">Salvar senha</button><button onclick="closeM()">Cancelar</button></div>`)}
+async function lgSenhaOk(id){const sn=$('#lg-s').value;if(sn.length<6){toast('A senha precisa ter pelo menos 6 caracteres');return}
+try{await fnObras({acao:'senha',id,senha:sn});const l=logins.find(x=>x.id===id);lgTxt=`Avaliação de Cabinado – ${LO()} ${l.obra}\nUsuário: ${l.usuario}\nSenha: ${sn}`;
+modal(`<h2>Senha trocada</h2><div class="pv"><p>Usuário: <b>${esc(l.usuario)}</b></p><p>Nova senha: <b>${esc(sn)}</b></p></div><div class="row"><button class="pri" onclick="copiaTx()">Copiar</button><button onclick="closeM()">Fechar</button></div>`)}
+catch(x){toast('Não foi possível trocar: '+x.message)}}
+async function lgAtivo(id,at){const l=logins.find(x=>x.id===id);if(!at&&!confirm('Bloquear o login "'+(l&&l.usuario)+'"? Quem estiver usando não consegue mais entrar nem enviar avaliações. Dá para liberar depois.'))return;
+try{await fnObras({acao:'ativo',id,ativo:at});toast(at?'Login liberado':'Login bloqueado');rLogins()}catch(x){toast('Não foi possível: '+x.message)}}
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeM()});
 /* versão web: guarda o app no aparelho para abrir sem internet */
 if(!NATIVE&&'serviceWorker' in navigator&&location.protocol!=='file:'){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
